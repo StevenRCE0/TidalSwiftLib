@@ -4,7 +4,7 @@ Findings from probing Tidal's two v2 APIs (November 2026) with the library's log
 
 There are two different v2 APIs:
 
-- **`https://api.tidal.com/v2`**, private like v1, used by Tidal's own apps. Plain JSON, form or query parameters. It has the playlist folders (`my-collection`), and favorite mixes (`favorites/mixes`).
+- **`https://api.tidal.com/v2`**, private like v1, used by Tidal's own apps. Plain JSON, form or query parameters. It has the playlist folders (`my-collection`), and favorite mixes (`favorites/mixes`). Its home feed, with recently played and the personal mixes, is in [home-feed-api.md](home-feed-api.md).
 - **`https://openapi.tidal.com/v2`**, Tidal's official API in the JSON:API format (`application/vnd.api+json`), described in the [OpenAPI spec](https://tidal-music.github.io/tidal-api-reference/tidal-api-oas.json). Most of it accepts the library's token.
 
 ## Playlist folders (`api.tidal.com/v2/my-collection/playlists`)
