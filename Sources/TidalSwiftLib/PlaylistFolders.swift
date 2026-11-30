@@ -9,7 +9,7 @@
 import Foundation
 
 /// A folder of the account's playlists
-public struct PlaylistFolder: Equatable, Hashable, Identifiable, Sendable {
+public struct PlaylistFolder: Codable, Equatable, Hashable, Identifiable, Sendable {
 	public let id: String
 	public let name: String
 	/// The ID of the folder it is in, nil at the root
@@ -22,7 +22,7 @@ public struct PlaylistFolder: Equatable, Hashable, Identifiable, Sendable {
 }
 
 /// A folder or a playlist in the account's collection of playlists
-public enum PlaylistFolderItem: Equatable {
+public enum PlaylistFolderItem: Codable, Equatable {
 	case folder(PlaylistFolder)
 	/// An own playlist or a favorite playlist of others
 	/// - Parameters:

@@ -102,6 +102,14 @@ struct PlaylistFoldersTests {
 		#expect([parents["x"] ?? nil, parents["y"] ?? nil].filter { $0 == nil }.count == 1)
 	}
 	
+	/// Apps keep the listing, e.g. to show it before it's loaded again
+	@Test func listingSurvivesEncoding() async throws {
+		answerListing([Self.folder("f"), Self.playlist("p", in: "f")])
+		let items = try #require(await session.playlistFolders.all())
+		let decoded = try JSONDecoder().decode([PlaylistFolderItem].self, from: JSONEncoder().encode(items))
+		#expect(decoded == items)
+	}
+	
 	@Test func createsInAFolder() async throws {
 		answerListing([])
 		let folder = try #require(await session.playlistFolders.create(name: "New", in: "parent"))
