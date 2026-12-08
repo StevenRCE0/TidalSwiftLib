@@ -100,6 +100,12 @@ extension Session {
 				return nil
 			}
 			stream.audioQuality = response.audioQuality
+			if let sampleRate = response.sampleRate, sampleRate > 0 {
+				stream.sampleRate = Double(sampleRate)
+			}
+			if let bitDepth = response.bitDepth, bitDepth > 0 {
+				stream.bitDepth = bitDepth
+			}
 			return stream
 		} catch {
 			logger.error("No DASH stream for track \(trackId): \(String(describing: error), privacy: .public)")

@@ -9,9 +9,16 @@
 import Foundation
 
 extension JSONDecoder {
-	static let custom: JSONDecoder = {
+	nonisolated static let custom: JSONDecoder = {
 		let decoder = JSONDecoder()
-		decoder.dateDecodingStrategy = .formatted(DateFormatter.iso8601OptionalTime)
+		decoder.dateDecodingStrategy = .custom { decoder in
+			let container = try decoder.singleValueContainer()
+			let string = try container.decode(String.self)
+			guard let date = OptionalTimeDateFormatter.threadLocal.date(from: string) else {
+				throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown date format: \(string)")
+			}
+			return date
+		}
 		return decoder
 	}()
 }
@@ -56,7 +63,18 @@ nonisolated extension Date {
 	}
 }
 
-nonisolated class OptionalTimeDateFormatter: DateFormatter {
+nonisolated final class OptionalTimeDateFormatter: DateFormatter, @unchecked Sendable {
+	private static let threadLocalKey = "de.melgu.TidalSwiftLib.OptionalTimeDateFormatter"
+	
+	static var threadLocal: OptionalTimeDateFormatter {
+		if let existing = Thread.current.threadDictionary[threadLocalKey] as? OptionalTimeDateFormatter {
+			return existing
+		}
+		let formatter = OptionalTimeDateFormatter()
+		Thread.current.threadDictionary[threadLocalKey] = formatter
+		return formatter
+	}
+	
 	static let withoutTime: DateFormatter = {
 		let formatter = DateFormatter()
 		formatter.calendar = Calendar(identifier: .iso8601)
@@ -85,7 +103,15 @@ nonisolated class OptionalTimeDateFormatter: DateFormatter {
 		if let result = super.date(from: string) {
 			return result
 		}
-		return OptionalTimeDateFormatter.withoutTime.date(from: string)
+		if let withoutTime = Thread.current.threadDictionary["de.melgu.TidalSwiftLib.OptionalTimeDateFormatter.withoutTime"] as? DateFormatter {
+			return withoutTime.date(from: string)
+		}
+		let formatter = DateFormatter()
+		formatter.calendar = Calendar(identifier: .iso8601)
+		formatter.timeZone = TimeZone(identifier: "UTC")
+		formatter.dateFormat = "yyyy-MM-dd"
+		Thread.current.threadDictionary["de.melgu.TidalSwiftLib.OptionalTimeDateFormatter.withoutTime"] = formatter
+		return formatter.date(from: string)
 	}
 }
 

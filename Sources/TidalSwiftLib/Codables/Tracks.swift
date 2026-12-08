@@ -135,6 +135,12 @@ public struct AudioStream {
 	public let isDolbyAtmos: Bool
 	/// The quality Tidal delivers, which can be lower than the requested one. Nil if Tidal doesn't tell.
 	public internal(set) var audioQuality: AudioQuality?
+	/// In Hz, as Tidal delivers it. Nil if Tidal doesn't tell.
+	///
+	/// Players can't read it from a DASH stream's asset, as AVPlayer plays it as HLS, whose asset has no tracks.
+	public internal(set) var sampleRate: Double?
+	/// Bits per sample of the decoded audio, like 16 or 24. Nil if Tidal doesn't tell, or for lossy streams.
+	public internal(set) var bitDepth: Int?
 	/// Segments the stream consists of, if it isn't a single file
 	let dashManifest: DASHManifest?
 	private let trackId: Int?
@@ -153,6 +159,7 @@ public struct AudioStream {
 		self.isDolbyAtmos = isDolbyAtmos
 		self.dashManifest = manifest
 		self.trackId = trackId
+		self.sampleRate = manifest.sampleRate.map(Double.init)
 	}
 	
 	/// Whether the stream is split into segments, which AVPlayer only plays through ``makeAsset(options:)``
@@ -181,6 +188,8 @@ public struct AudioStream {
 struct TrackPlaybackInfo: Decodable {
 	let audioMode: AudioMode
 	let audioQuality: AudioQuality?
+	let bitDepth: Int?
+	let sampleRate: Int?
 	let manifestMimeType: String
 	let manifest: String
 }

@@ -10,9 +10,9 @@ import Foundation
 import OSLog
 import RegexBuilder
 
-private let logger = Logger(category: "Network")
+nonisolated private let logger = Logger(category: "Network")
 
-struct Response {
+nonisolated struct Response: Sendable {
 	let data: Data
 	let statusCode: Int?
 	let etag: Int?
@@ -55,13 +55,13 @@ nonisolated public struct RequestError: Error, Equatable, CustomStringConvertibl
 	}
 }
 
-public enum Network {}
+nonisolated public enum Network {}
 
-extension Network {
+nonisolated extension Network {
 	
 	// MARK: - Queries
 	
-	enum HttpMethod: String {
+	enum HttpMethod: String, Sendable {
 		case get = "GET"
 		case post = "POST"
 		case put = "PUT"
@@ -81,14 +81,14 @@ extension Network {
 	}
 	
 	#if DEBUG
-	private static let secretKey = /access_token|refresh_token|id_token|client_secret|device_code|deviceCode|user_code|userCode|code|code_verifier/
-	private static let formSecretRegex = Regex {
+	nonisolated(unsafe) private static let secretKey = /access_token|refresh_token|id_token|client_secret|device_code|deviceCode|user_code|userCode|code|code_verifier/
+	nonisolated(unsafe) private static let formSecretRegex = Regex {
 		Anchor.wordBoundary
 		Capture { secretKey }
 		"="
 		/[^&]*/
 	}
-	private static let jsonSecretRegex = Regex {
+	nonisolated(unsafe) private static let jsonSecretRegex = Regex {
 		"\""
 		Capture { secretKey }
 		/"\s*:\s*"[^"]*"/
@@ -107,6 +107,7 @@ extension Network {
 	}
 	
 	/// - Parameter jsonBody: A JSON:API document to send. With it, the parameters are part of the URL.
+	@concurrent
 	static func request(method: HttpMethod, url: URL, parameters: [String: String], etag: Int? = nil, jsonBody: Data? = nil, accessToken: String?, xTidalToken: String?, transport: HTTPTransport = urlSessionTransport) async throws -> Response {
 		var request = URLRequest(url: url)
 		request.setValue(jsonBody == nil ? "application/x-www-form-urlencoded" : jsonAPIContentType, forHTTPHeaderField: "Content-Type")
