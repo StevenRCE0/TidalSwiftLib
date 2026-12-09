@@ -369,23 +369,23 @@ public class Favorites {
 	// Refresh Caches
 	
 	private func refreshCachedArtists() async {
-		cache.set(await artists())
+		await cache.set(await artists())
 	}
 	
 	private func refreshCachedAlbums() async {
-		cache.set(await albums())
+		await cache.set(await albums())
 	}
 	
 	private func refreshCachedTracks() async {
-		cache.set(await tracks())
+		await cache.set(await tracks())
 	}
 	
 	private func refreshCachedVideos() async {
-		cache.set(await videos())
+		await cache.set(await videos())
 	}
 	
 	private func refreshCachedPlaylists() async {
-		cache.set(await playlists())
+		await cache.set(await playlists())
 	}
 }
 
@@ -407,42 +407,42 @@ private class FavoritesCache {
 	var artists: [FavoriteArtist]? {
 		get async { await artistsCache.items }
 	}
-	func set(_ newValue: [FavoriteArtist]?) {
-		artistsCache.set(newValue)
+	func set(_ newValue: [FavoriteArtist]?) async {
+		await artistsCache.set(newValue)
 	}
 	
 	var albums: [FavoriteAlbum]? {
 		get async { await albumsCache.items }
 	}
-	func set(_ newValue: [FavoriteAlbum]?) {
-		albumsCache.set(newValue)
+	func set(_ newValue: [FavoriteAlbum]?) async {
+		await albumsCache.set(newValue)
 	}
 	
 	var tracks: [FavoriteTrack]? {
 		get async { await tracksCache.items }
 	}
-	func set(_ newValue: [FavoriteTrack]?) {
-		tracksCache.set(newValue)
+	func set(_ newValue: [FavoriteTrack]?) async {
+		await tracksCache.set(newValue)
 	}
 	
 	var videos: [FavoriteVideo]? {
 		get async { await videosCache.items }
 	}
-	func set(_ newValue: [FavoriteVideo]?) {
-		videosCache.set(newValue)
+	func set(_ newValue: [FavoriteVideo]?) async {
+		await videosCache.set(newValue)
 	}
 	
 	var playlists: [FavoritePlaylist]? {
 		get async { await playlistsCache.items }
 	}
-	func set(_ newValue: [FavoritePlaylist]?) {
-		playlistsCache.set(newValue)
+	func set(_ newValue: [FavoritePlaylist]?) async {
+		await playlistsCache.set(newValue)
 	}
 }
 
-private class CachedFavorites<Item> {
+private actor CachedFavorites<Item: Sendable> {
 	private let timeoutInSeconds: Double
-	private let load: () async -> [Item]?
+	private let load: @Sendable () async -> [Item]?
 	
 	private var value: [Item]?
 	private var lastUpdated = Date(timeIntervalSince1970: 0)
@@ -451,7 +451,7 @@ private class CachedFavorites<Item> {
 	/// Incremented by set(), so a reload that was running meanwhile doesn't overwrite newer data
 	private var generation = 0
 	
-	init(timeoutInSeconds: Double, load: @escaping () async -> [Item]?) {
+	init(timeoutInSeconds: Double, load: @escaping @Sendable () async -> [Item]?) {
 		self.timeoutInSeconds = timeoutInSeconds
 		self.load = load
 	}
