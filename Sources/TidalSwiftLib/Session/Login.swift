@@ -195,6 +195,14 @@ extension Session {
 		try await refreshAccessToken(of: config)
 	}
 	
+	/// Refreshes the access token of the login of `kind`, the main or the second one
+	public func refreshAccessToken(of kind: LoginKind) async throws {
+		guard let login = login(kind) else {
+			throw SessionError.notLoggedIn
+		}
+		try await refreshAccessToken(of: login)
+	}
+	
 	func refreshAccessToken(of login: Config) async throws {
 		let key = ObjectIdentifier(login)
 		if let activeTokenRefresh = activeTokenRefreshes[key] {
