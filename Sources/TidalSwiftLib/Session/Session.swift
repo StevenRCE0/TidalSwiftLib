@@ -13,9 +13,9 @@ public class Session {
 	public var config: Config
 	/// A login of the other ``LoginKind`` for the same account, so both Hi-Res and Dolby Atmos are available
 	var secondConfig: Config?
-	/// Service name of the Keychain item holding the login
-	let keychainService: String
-	/// What the Keychain holds, to skip unchanged writes
+	/// Where the logins are stored
+	let credentialStore: any CredentialStore
+	/// What the store holds, to skip unchanged writes
 	var savedCredentials: Credentials?
 	var savedSecondCredentials: Credentials?
 	
@@ -40,17 +40,23 @@ public class Session {
 	/// Sends the authenticated requests. Tests replace it to answer without the network.
 	var transport: HTTPTransport = Network.urlSessionTransport
 	
-	public init(config: Config?, keychainService: String = Bundle.main.bundleIdentifier ?? "TidalSwift") {
-		self.keychainService = keychainService
+	/// Stores the logins in the login keychain under `keychainService`
+	public convenience init(config: Config?, keychainService: String = Bundle.main.bundleIdentifier ?? "TidalSwift") {
+		self.init(config: config, credentialStore: KeychainCredentialStore(service: keychainService))
+	}
+	
+	/// Loads the logins from `credentialStore` unless `config` is given, and stores them there from then on
+	public init(config: Config?, credentialStore: any CredentialStore) {
+		self.credentialStore = credentialStore
 		if let config = config {
 			self.config = config
 		} else {
-			if let loaded = Config.load(keychainService: keychainService) {
+			if let loaded = Config.load(from: credentialStore, migratingLegacyDefaults: credentialStore is KeychainCredentialStore) {
 				self.config = loaded.config
 				savedCredentials = loaded.savedCredentials
 				countryCode = loaded.savedCredentials?.countryCode
 				userId = loaded.savedCredentials?.userId
-				if let second = Config.loadSecond(keychainService: keychainService), second.credentials.userId == userId {
+				if let second = Config.loadSecond(from: credentialStore), second.credentials.userId == userId {
 					secondConfig = second.config
 					savedSecondCredentials = second.credentials
 				}

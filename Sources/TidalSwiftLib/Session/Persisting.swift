@@ -19,7 +19,7 @@ extension Session {
 			return false
 		}
 		
-		if countryCode == nil || userId == nil {
+		if (countryCode == nil || userId == nil) && migratesLegacyDefaults {
 			_ = moveLegacySessionInformation()
 		}
 		guard let userId, countryCode != nil else {
@@ -55,10 +55,10 @@ extension Session {
 		// Never write empty credentials, which would replace a login that just couldn't be read
 		if credentials != savedCredentials && !credentials.refreshToken.isEmpty {
 			do {
-				try Keychain.save(JSONEncoder().encode(credentials), service: keychainService, account: credentialsAccount)
+				try credentialStore.saveCredentials(JSONEncoder().encode(credentials), for: .main)
 				savedCredentials = credentials
 			} catch {
-				displayError(title: "Couldn't save Login", content: "Couldn't write to Keychain: \(error)")
+				displayError(title: "Couldn't save Login", content: "Couldn't write the credentials: \(error)")
 			}
 		}
 		
@@ -66,10 +66,10 @@ extension Session {
 			let secondCredentials = Credentials(config: secondConfig, countryCode: countryCode, userId: userId)
 			if secondCredentials != savedSecondCredentials && !secondCredentials.refreshToken.isEmpty {
 				do {
-					try Keychain.save(JSONEncoder().encode(secondCredentials), service: keychainService, account: secondCredentialsAccount)
+					try credentialStore.saveCredentials(JSONEncoder().encode(secondCredentials), for: .second)
 					savedSecondCredentials = secondCredentials
 				} catch {
-					displayError(title: "Couldn't save Second Login", content: "Couldn't write to Keychain: \(error)")
+					displayError(title: "Couldn't save Second Login", content: "Couldn't write the credentials: \(error)")
 				}
 			}
 		}
@@ -78,28 +78,35 @@ extension Session {
 	/// Only removes what the library stores, the app clears its own state
 	public func deletePersistentInformation() {
 		do {
-			try Keychain.delete(service: keychainService, account: credentialsAccount)
+			try credentialStore.deleteCredentials(for: .main)
 		} catch {
-			displayError(title: "Couldn't delete Login", content: "Couldn't remove from Keychain: \(error)")
+			displayError(title: "Couldn't delete Login", content: "Couldn't remove the credentials: \(error)")
 		}
 		savedCredentials = nil
 		deleteSecondCredentials()
 		
-		UserDefaults.standard.removeObject(forKey: legacySessionKey)
-		UserDefaults.standard.removeObject(forKey: legacyConfigKey)
+		if migratesLegacyDefaults {
+			UserDefaults.standard.removeObject(forKey: legacySessionKey)
+			UserDefaults.standard.removeObject(forKey: legacyConfigKey)
+		}
+	}
+	
+	/// Logins older versions stored in UserDefaults belong to the default Keychain store, not to one the caller supplies
+	var migratesLegacyDefaults: Bool {
+		credentialStore is KeychainCredentialStore
 	}
 	
 	func deleteSecondCredentials() {
 		do {
-			try Keychain.delete(service: keychainService, account: secondCredentialsAccount)
+			try credentialStore.deleteCredentials(for: .second)
 		} catch {
-			displayError(title: "Couldn't delete Second Login", content: "Couldn't remove from Keychain: \(error)")
+			displayError(title: "Couldn't delete Second Login", content: "Couldn't remove the credentials: \(error)")
 		}
 		savedSecondCredentials = nil
 	}
 }
 
-/// The login, stored in the Keychain instead of UserDefaults
+/// The login, as the ``CredentialStore`` holds it
 struct Credentials: Codable, Equatable {
 	var accessToken: String
 	var refreshToken: String
@@ -123,9 +130,9 @@ extension Credentials {
 	}
 }
 
-let credentialsAccount = "Credentials"
+let credentialsAccount = CredentialSlot.main.rawValue
 /// The second login, of the other kind than the main one
-let secondCredentialsAccount = "Second Credentials"
+let secondCredentialsAccount = CredentialSlot.second.rawValue
 
 /// UserDefaults key older versions stored the country and user ID under
 private let legacySessionKey = "Session Information"
@@ -135,11 +142,10 @@ private let legacyConfigKey = "Config Information"
 private let legacyCredentialKeys = ["accessToken", "refreshToken", "clientID", "tokenExpirationDate"]
 
 extension Config {
-	/// `savedCredentials` is nil if the credentials couldn't be moved to the Keychain
-	/// The second login, which only lives in the Keychain
-	static func loadSecond(keychainService: String) -> (config: Config, credentials: Credentials)? {
+	/// The second login, which only lives in the store
+	static func loadSecond(from store: any CredentialStore) -> (config: Config, credentials: Credentials)? {
 		do {
-			guard let data = try Keychain.load(service: keychainService, account: secondCredentialsAccount) else { return nil }
+			guard let data = try store.credentials(for: .second) else { return nil }
 			let credentials = try JSONDecoder().decode(Credentials.self, from: data)
 			let config = Config(
 				accessToken: credentials.accessToken,
@@ -149,14 +155,16 @@ extension Config {
 			)
 			return (config, credentials)
 		} catch {
-			displayError(title: "Couldn't load Second Login", content: "Couldn't read from Keychain: \(error)")
+			displayError(title: "Couldn't load Second Login", content: "Couldn't read the credentials: \(error)")
 			return nil
 		}
 	}
 	
-	static func load(keychainService: String) -> (config: Config, savedCredentials: Credentials?)? {
-		let persistentInformation = UserDefaults.standard.dictionary(forKey: legacyConfigKey) as? [String: String] ?? [:]
-		guard let loaded = loadCredentials(keychainService: keychainService, persistentInformation: persistentInformation) else {
+	/// The main login. `migratingLegacyDefaults` also moves one older versions stored in UserDefaults to `store`.
+	/// `savedCredentials` is nil if the credentials couldn't be moved to the store.
+	static func load(from store: any CredentialStore, migratingLegacyDefaults: Bool) -> (config: Config, savedCredentials: Credentials?)? {
+		let persistentInformation = migratingLegacyDefaults ? UserDefaults.standard.dictionary(forKey: legacyConfigKey) as? [String: String] ?? [:] : [:]
+		guard let loaded = loadCredentials(from: store, persistentInformation: persistentInformation, reportsMissing: migratingLegacyDefaults) else {
 			return nil
 		}
 		let credentials = loaded.credentials
@@ -170,24 +178,27 @@ extension Config {
 		return (config, loaded.isInKeychain ? credentials : nil)
 	}
 	
-	private static func loadCredentials(keychainService: String, persistentInformation: [String: String]) -> (credentials: Credentials, isInKeychain: Bool)? {
+	/// `reportsMissing` logs a missing login, which a store the caller supplies may well not hold yet
+	private static func loadCredentials(from store: any CredentialStore, persistentInformation: [String: String], reportsMissing: Bool) -> (credentials: Credentials, isInKeychain: Bool)? {
 		do {
-			if let data = try Keychain.load(service: keychainService, account: credentialsAccount) {
+			if let data = try store.credentials(for: .main) {
 				return (try JSONDecoder().decode(Credentials.self, from: data), true)
 			}
 		} catch {
-			displayError(title: "Couldn't load Login", content: "Couldn't read from Keychain: \(error)")
+			displayError(title: "Couldn't load Login", content: "Couldn't read the credentials: \(error)")
 			return nil
 		}
 		
 		guard let credentials = legacyCredentials(from: persistentInformation) else {
-			displayError(title: "Couldn't load Login", content: "Login doesn't exist in Keychain")
+			if reportsMissing {
+				displayError(title: "Couldn't load Login", content: "Login doesn't exist in Keychain")
+			}
 			return nil
 		}
 		
 		// Move the credentials over from UserDefaults, but keep them there if that fails
 		do {
-			try Keychain.save(JSONEncoder().encode(credentials), service: keychainService, account: credentialsAccount)
+			try store.saveCredentials(JSONEncoder().encode(credentials), for: .main)
 			var remainingInformation = persistentInformation
 			for key in legacyCredentialKeys {
 				remainingInformation[key] = nil
