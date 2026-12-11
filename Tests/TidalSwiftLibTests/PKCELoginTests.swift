@@ -59,6 +59,17 @@ struct PKCELoginTests {
 		#expect(!PKCEAuthorization.isRedirect(URL(string: "https://tidal.com/browse")!))
 	}
 	
+	@Test func appRedirectIsUsedAndRecognized() {
+		let authorization = session.startPKCEAuthorization(redirectUrl: PKCEAuthorization.appRedirectUrl)
+		let query = queryItems(of: authorization.loginUrl)
+		
+		#expect(query["redirect_uri"] == "tidal://login/auth")
+		#expect(authorization.callbackUrl == PKCEAuthorization.appRedirectUrl)
+		#expect(authorization.isCallback(URL(string: "tidal://login/auth?code=abc&state=na")!))
+		#expect(!authorization.isCallback(URL(string: PKCEAuthorization.redirectUrl.absoluteString + "?code=abc")!))
+		#expect(session.startPKCEAuthorization().callbackUrl == PKCEAuthorization.redirectUrl)
+	}
+	
 	@Test(arguments: [
 		"https://tidal.com/android/login/auth",
 		"https://tidal.com/android/login/auth?state=na",
